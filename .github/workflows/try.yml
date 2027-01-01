@@ -17,7 +17,8 @@ jobs:
       matrix:
         node: [22, 24]
         # GitHub's Windows has its virus scanner off, a developer's has it on. Busy: a build runs beside the agent.
-        machine: [plain, scanner, busy]
+        # Stalls: with the scanner, only first calls, for as long as there is time.
+        machine: [plain, scanner, busy, stalls 1, stalls 2, stalls 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -27,7 +28,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
       - name: virus scanner on
-        if: matrix.machine == 'scanner'
+        if: matrix.machine == 'scanner' || startsWith(matrix.machine, 'stalls')
         continue-on-error: true
         shell: pwsh
         run: |
@@ -36,7 +37,7 @@ jobs:
           Start-Sleep 5
           Get-MpComputerStatus | Format-List RealTimeProtectionEnabled, OnAccessProtectionEnabled, BehaviorMonitorEnabled, IoavProtectionEnabled
           "excluded: $((Get-MpPreference).ExclusionPath)"
-      - run: node scripts/hook-times.mjs
+      - run: node scripts/hook-times.mjs ${{ startsWith(matrix.machine, 'stalls') && 'stalls' || '' }}
         env:
           HOOKTIMES_BUSY: ${{ matrix.machine == 'busy' && 4 || 0 }}
           HOOKTIMES_BUDGET_S: 540

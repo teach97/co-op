@@ -1,0 +1,859 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>co-op</title>
+<style>
+  /* The look of the site: steel between black and white, square corners, one edge. Orange is where two people are on the same code, which is
+     what a stop goes by, and nothing else. The ink of this page is "you"; everyone else has a quiet colour. */
+  :root {
+    color-scheme: light;
+    --page: #7d94a0;
+    --surface: #fff; --text: #0b0e10; --text-2: #5b666b; --wash: #e6ebed;
+    --flip: #0b0e10; --flip-text: #fff; --flip-text-2: #93a3ab; --flip-wash: #1b2226;
+    --rule: 1px solid #7d94a0;
+    --edge: 2px solid var(--text);
+    --stop: #ff5a1f; --on-stop: #0b0e10;
+    /* The first four are squares, the others round: within each kind they stay apart for the colour blind too. */
+    --p1: #8463a6; --p2: #1c7c55; --p3: #005582; --p4: #9b8521;
+    --p5: #3c54a6; --p6: #7c385e; --p7: #565f0b; --p-other: #6b7880;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #3c4b54;
+      --surface: #0b0e10; --text: #fff; --text-2: #93a3ab; --wash: #1b2226;
+      --flip: #fff; --flip-text: #0b0e10; --flip-text-2: #5b666b; --flip-wash: #e6ebed;
+      --p1: #8665a6; --p2: #38946b; --p3: #469ed9; --p4: #b2992d;
+      --p5: #5975ca; --p6: #a84f81; --p7: #7a8623; --p-other: #8b989f;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 13px/1.45 var(--sans); display: flex; flex-direction: column; }
+  button { font: inherit; color: inherit; }
+  code, .mono { font-family: var(--mono); font-size: 12px; }
+  h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; margin: 0 0 10px; }
+  .muted { color: var(--text-2); }
+  :focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  /* What people wrote reads in the direction of its own script, and does not turn what stands beside it. */
+  .what, .quote, .tasks .txt, .plan-text { unicode-bidi: plaintext; }
+  .card-h .dir, .card-h .base { unicode-bidi: isolate; }
+
+  /* On the ground, and in what lies open on it, only the ink is dark enough to read. */
+  header.top, .legend, .empty, .card:not(.lit) { --text-2: var(--text); }
+  header.top { display: flex; align-items: center; gap: 20px; padding: 12px 16px; flex-wrap: wrap; }
+  .brand { font-weight: 700; letter-spacing: -0.035em; font-size: 20px; line-height: 1; }
+  .repo b { font-weight: 600; }
+  .status { display: flex; gap: 14px; flex-wrap: wrap; }
+  .status .mark { font-size: 10px; margin-right: 5px; }
+  .status .warn { font-weight: 600; }
+  .status .bad, #banner { background: var(--flip); color: var(--flip-text); }
+  .status .bad { padding: 2px 8px; }
+  .search { margin-left: auto; position: relative; }
+  .search input { width: 260px; padding: 7px 10px; border: var(--edge); border-radius: 0; background: var(--surface); color: var(--text); font: inherit; }
+  .search input::placeholder { color: var(--text-2); opacity: 1; }
+  #search-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .results { position: absolute; right: 0; top: calc(100% - 2px); width: min(380px, 100vw - 32px); max-height: 320px; overflow: auto; background: var(--surface); border: var(--edge); z-index: 20; }
+  .results button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; cursor: pointer; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+  .results button + button { border-top: var(--rule); }
+  .results button:hover { background: var(--wash); }
+  .results button:focus-visible, .row:focus-visible { outline-offset: -3px; }
+  .results .none { padding: 10px; }
+
+  #banner { display: none; padding: 10px 16px; }
+  #banner.on { display: block; }
+  #banner .mark { margin-right: 6px; }
+
+  main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / 264px minmax(0, 1fr) 312px; }
+  aside { overflow: auto; padding: 16px 14px; background: var(--surface); }
+  aside section + section { margin-top: 28px; }
+
+  /* People */
+  .person { padding: 12px 10px; border-top: var(--rule); }
+  .person.filter { background: var(--wash); outline: 2px solid var(--text); outline-offset: -4px; }
+  .person:has(.p0) { --surface: var(--flip); --text: var(--flip-text); --text-2: var(--flip-text-2); --wash: var(--flip-wash); border: 0; background: var(--surface); color: var(--text); }
+  .person:has(.p0) + .person { border-top: 0; }
+  .person + .muted { margin-top: 12px; }
+  .person-h { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; width: 100%; border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
+  .person-h .name { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; max-width: calc(100% - 19px); overflow-wrap: anywhere; }
+  .person-h .state { margin-left: auto; color: var(--text-2); white-space: nowrap; font-size: 12px; }
+  .person .line { margin-top: 5px; overflow-wrap: anywhere; }
+  details { margin-top: 6px; }
+  summary { cursor: pointer; color: var(--text-2); }
+  summary:hover { color: var(--text); }
+  .tasks { list-style: none; margin: 6px 0 0; padding: 0; }
+  .tasks li { display: flex; gap: 6px; padding: 1px 0; }
+  .tasks .box { font-family: var(--mono); color: var(--text-2); flex: none; }
+  .tasks .completed .txt { color: var(--text-2); text-decoration: line-through; }
+  .plan-text { margin: 6px 0 0; padding: 8px; background: var(--wash); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; font-family: var(--mono); font-size: 11.5px; }
+  table.lights { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  table.lights td { padding: 3px 0; vertical-align: top; border-top: var(--rule); }
+  table.lights td:last-child { text-align: right; white-space: nowrap; color: var(--text-2); padding-left: 8px; }
+  table.lights .path { font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
+  table.lights .syms { color: var(--text-2); font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
+
+  /* The marks: one colour per person, how it is filled says what kind of light it is. */
+  .dot { display: inline-block; width: 10px; height: 10px; background: var(--pc); flex: none; }
+  .p5, .p6, .p7, .px { border-radius: 50%; }
+  .dot.intent { background: transparent; border: 2px solid var(--pc); }
+  .dot.active { width: 8px; height: 8px; margin: 1px; outline: 2px solid var(--pc); outline-offset: 2px; }
+  .dot.off { transform: scale(0.6); }
+  @media (prefers-reduced-motion: no-preference) {
+    .dot.active { animation: halo 2.4s ease-in-out infinite; }
+    @keyframes halo { 50% { outline-color: color-mix(in srgb, var(--pc) 30%, transparent); } }
+  }
+  .p0, .legend .dot { --pc: currentColor; } .p1 { --pc: var(--p1); } .p2 { --pc: var(--p2); } .p3 { --pc: var(--p3); }
+  .p4 { --pc: var(--p4); } .p5 { --pc: var(--p5); } .p6 { --pc: var(--p6); } .p7 { --pc: var(--p7); }
+  .px { --pc: var(--p-other); }
+
+  /* Who is on it, in the picture and in the list. You are a label of the other ground. */
+  .lt, button.item .who { display: flex; align-items: center; gap: 9px; width: fit-content; max-width: calc(100% - 19px); margin: 2px 0 0 19px; padding: 1px 8px; font-size: 12px; }
+  .lt, .who { overflow-wrap: anywhere; }
+  .lt:last-child { margin-bottom: 6px; }
+  .when { color: var(--text-2); white-space: nowrap; }
+  .lt:has(.p0), .who:has(.p0) { background: var(--text); color: var(--surface); }
+  :has(> .p0) > .when { color: inherit; }
+  /* Two people on the same code: its name on orange, and the wire of the site down to who they are. */
+  .clash { background: linear-gradient(90deg, #0000 8px, var(--on-stop) 8px 10px, var(--stop) 10px 14px, var(--on-stop) 14px 16px, #0000 16px); }
+  .clash .first, .clash .t { --text-2: var(--on-stop); background: var(--stop); color: var(--on-stop); font-weight: 600; }
+
+  /* Diagram */
+  #center { position: relative; min-width: 0; display: flex; flex-direction: column; }
+  #scroll { flex: 1; overflow: auto; position: relative; }
+  @media (prefers-reduced-motion: no-preference) { #scroll { scroll-behavior: smooth; } }
+  #stage { position: relative; min-width: 100%; min-height: 100%; }
+  #edges { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+  #edges path { fill: none; stroke: var(--text); stroke-width: 1.25; }
+  #edges path.risk, #edges path.hi { stroke-width: 3; }
+  #edges path.dim { opacity: 0.3; }
+  #edges .head { fill: var(--text); }
+  .card { position: absolute; width: 224px; background: var(--surface); border: var(--edge); overflow: hidden; }
+  .card:not(.lit) { background: var(--page); }
+  .card-h { padding: 5px 10px 6px; font-family: var(--mono); font-size: 11.5px; border-bottom: var(--edge); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .card-h bdi { direction: ltr; }
+  .card-h .base { font-weight: 700; }
+  .card-h .dir { color: var(--text-2); }
+  .row { display: block; width: 100%; text-align: left; border: 0; border-top: var(--rule); background-color: transparent; padding: 0; cursor: pointer; scroll-margin: 44px 20px; }
+  .card-h + .row { border-top: 0; }
+  .row:hover, .row.hov, .row.sel { background-color: var(--wash); }
+  .row.sel { box-shadow: inset 6px 0 0 var(--text); }
+  .row.dim { --text: var(--text-2); color: var(--text); }
+  .row .first { display: flex; align-items: baseline; gap: 7px; min-height: 27px; padding: 4px 10px; }
+  .row .k { font-family: var(--mono); font-size: 11px; color: var(--text-2); width: 10px; flex: none; text-align: center; }
+  .row .nm { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.context .nm { color: var(--text-2); }
+  .row .tag { margin-left: auto; flex: none; font-size: 11px; color: var(--text-2); white-space: nowrap; }
+  .row .missing { display: block; margin: 2px 10px 6px 27px; font-size: 11.5px; color: var(--text-2); font-style: italic; }
+
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; padding: 10px 20px; font-size: 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend .more { margin-left: auto; }
+  .legend button { border: var(--edge); background: var(--surface); padding: 2px 8px; cursor: pointer; }
+  .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 40px; text-align: center; }
+  .empty div { max-width: 420px; }
+  .empty b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 6px; }
+
+  /* Side panel */
+  .item { display: block; width: 100%; padding: 6px 0 10px; }
+  .item + div.item, .item.who + .item.who { border-top: var(--rule); }
+  button.item { text-align: left; border: var(--edge); background-color: transparent; padding: 0 0 8px; margin-bottom: 10px; cursor: pointer; }
+  button.item:hover { background-color: var(--wash); }
+  .item .t { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; padding: 5px 10px; }
+  button.item .meta { margin: 3px 10px 4px 27px; }
+  .item.who { display: flex; align-items: center; gap: 9px; padding: 5px 10px; }
+  .quote { margin: 4px 0 0; overflow-wrap: anywhere; }
+  .meta { color: var(--text-2); font-size: 12px; margin-top: 3px; overflow-wrap: anywhere; }
+  .sel-id { font-family: var(--mono); font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+  .list { list-style: none; margin: 4px 0 0; padding: 0; }
+  .list li { padding: 1px 0; }
+  .link { border: 0; background: none; padding: 0; cursor: pointer; font-family: var(--mono); font-size: 12px; text-align: left; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+  .link:hover { text-decoration-thickness: 2px; }
+  .sub { font-size: 12px; font-weight: 600; margin: 14px 0 4px; }
+  .close { float: right; border: 0; background: none; cursor: pointer; padding: 0 4px; font-size: 14px; }
+
+  /* A contrast theme takes the backgrounds and the shadows away: the marks and the orange keep theirs, and a selected row gets its bar back. */
+  @media (forced-colors: active) {
+    .dot, .clash .first, .clash .t { forced-color-adjust: none; }
+    .p0, .legend .dot { --pc: CanvasText; }
+    .row.sel { position: relative; }
+    .row.sel::before { content: ""; position: absolute; inset: 0 auto 0 0; border-left: 6px solid CanvasText; }
+  }
+
+  @media (max-width: 980px) {
+    body { height: auto; }
+    main { display: block; }
+    #scroll { height: 70vh; flex: none; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">co-op</div>
+  <div class="repo"><b id="repo"></b> <span id="branch" class="mono muted"></span></div>
+  <div id="status" class="status" role="status"></div>
+  <div class="search">
+    <input id="search" type="search" placeholder="Find a file or a declaration" aria-label="Find a file or a declaration in the code graph" autocomplete="off" spellcheck="false">
+    <div id="search-status" role="status"></div>
+    <div id="results" class="results" hidden></div>
+  </div>
+</header>
+<div id="banner" role="alert"></div>
+<main>
+  <aside id="people" aria-label="People"></aside>
+  <div id="center">
+    <div id="scroll">
+      <div id="stage">
+        <svg id="edges" aria-hidden="true"></svg>
+      </div>
+    </div>
+    <div id="legend" class="legend" role="group" aria-label="Diagram legend" tabindex="-1"></div>
+  </div>
+  <aside id="side" tabindex="-1" aria-label="Overlaps, decisions and notes"></aside>
+</main>
+<script>
+'use strict';
+// Everything shown here that was written on another machine (names, plans, notes,
+// decisions) is put on the page as text, never as markup.
+
+const CARD_W = 224, GAP_X = 64, GAP_Y = 16, PAD = 20, ROW_ANCHOR = 13;
+const KIND = { function: 'ƒ', class: 'C', method: 'm', field: 'f', variable: 'v', interface: 'I', type: 'T', enum: 'E', namespace: 'N', top: '·', file: '▤', unknown: '?' };
+const SVG = 'http://www.w3.org/2000/svg';
+const $ = (id) => document.getElementById(id);
+
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
+  return el;
+}
+
+// The key arrives after the `#`, which is never sent to a server. It is kept for
+// reloads of this tab and taken out of the address bar.
+let key = location.hash.slice(1);
+if (key) {
+  try { sessionStorage.setItem('coop-view-key', key); } catch {}
+  history.replaceState(null, '', location.pathname);
+} else {
+  try { key = sessionStorage.getItem('coop-view-key') ?? ''; } catch {}
+}
+
+let state = null;
+let shape = '';
+let selected = null;        // node id
+let detail = null;          // the daemon's fuller report on the selected node
+const GRAPH_LIST_LIMIT = 40;
+let hovered = null;         // node index
+let personFilter = null;    // person id
+let focus = [];             // node ids asked into the picture by hand
+let pendingSelect = null;
+let rowEls = [];
+let edgeEls = [];
+const openDetails = new Set();
+const slots = new Map();
+
+async function api(path) {
+  const res = await fetch(path, { headers: { 'x-coop-secret': key }, cache: 'no-store' });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
+
+function ago(ms) {
+  const minutes = Math.round(ms / 60000);
+  if (minutes < 1) return 'moments ago';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? `${hours} h ago` : `${Math.round(hours / 24)} days ago`;
+}
+
+/** Colour follows the person, in order of first appearance; past eight they share the neutral one. */
+function slot(person) {
+  if (!slots.has(person.id)) slots.set(person.id, slots.size);
+  const n = slots.get(person.id);
+  return n < 8 ? `p${n}` : 'px';
+}
+const nameOf = (person) => (person.own ? 'you' : person.user);
+const label = (node) => (node.symbol === '(top level)' ? 'top-level code' : node.symbol || 'whole file');
+/** As `splitNodeId` cuts it: a folder can have a `#` in its name too. */
+const cut = (id) => { const i = id.indexOf('#', id.lastIndexOf('/') + 1); return i < 0 ? [id, ''] : [id.slice(0, i), id.slice(i + 1)]; };
+
+function lightWords(light, now) {
+  if (light.kind === 'intent') return ['plans to change', ''];
+  if (light.active) return ['changing now', ''];
+  return ['changed', light.touchedAt ? ago(now - light.touchedAt) : ''];
+}
+function dot(person, light) {
+  return h('i', { class: `dot ${slot(person)}${light?.kind === 'intent' ? ' intent' : ''}${light?.active ? ' active' : ''}` });
+}
+function whoLine(cls, person, light, now) {
+  const [what, when] = lightWords(light, now);
+  return h('span', { class: cls }, dot(person, light), h('span', {}, `${nameOf(person)} · ${what}`), when && h('span', { class: 'when' }, when));
+}
+
+/** Runs `draw`, then gives the keyboard focus and the scroll of an open plan back to what stands for the same thing (`data-key`). */
+function keepPlace(draw) {
+  const focused = document.activeElement;
+  const tops = new Map([...document.querySelectorAll('.plan-text')].map((el) => [el.dataset.key, el.scrollTop]));
+  draw();
+  for (const el of document.querySelectorAll('.plan-text')) if (tops.get(el.dataset.key)) el.scrollTop = tops.get(el.dataset.key);
+  if (focused?.dataset.key && !focused.isConnected) document.querySelector(`[data-key="${CSS.escape(focused.dataset.key)}"]`)?.focus({ preventScroll: true });
+}
+
+/** Puts `fresh` in place of the children, and leaves those that would not change. What a handler acts on is in the `data-key`, so an equal node has the right one. */
+function patch(parent, fresh) {
+  keepPlace(() => {
+    const old = [...parent.children];
+    fresh.forEach((el, i) => { if (!old[i]) parent.append(el); else if (!old[i].isEqualNode(el)) old[i].replaceWith(el); });
+    for (const el of old.slice(fresh.length)) el.remove();
+  });
+}
+
+function keepOpen(id, summary, ...body) {
+  const el = h('details', { open: openDetails.has(id) }, h('summary', { 'data-key': id }, summary), ...body);
+  el.addEventListener('toggle', () => (el.open ? openDetails.add(id) : openDetails.delete(id)));
+  return el;
+}
+
+// ---- header ---------------------------------------------------------------------------------
+
+function renderHeader() {
+  $('repo').textContent = state.repo;
+  $('branch').textContent = state.branch;
+  document.title = `co-op · ${state.repo}`;
+  const items = [];
+  if (!state.server) items.push(['warn', '▲', 'No relay configured: only this checkout is shown. To set one, ask your agent for “coop status”']);
+  else if (state.connected) items.push(['good', '●', 'Connected to the relay']);
+  else items.push(['bad', '✕', state.relayProblem ? `Not connected to the relay, and nothing current is known about the others: ${state.relayProblem}` : 'Relay unreachable: nothing current is known about the others']);
+  const g = state.graph;
+  if (g.available) items.push(['', '', g.indexing ? `Reading the code: ${g.indexed} of ${g.total} ${g.total === 1 ? 'file' : 'files'}` : `${g.indexed} ${g.indexed === 1 ? 'file' : 'files'} in the code graph`]);
+  else items.push(['', '', g.loading ? 'Reading the code…' : 'Code graph off: shown per file']);
+  patch($('status'), items.map(([cls, mark, text]) => h('span', { class: cls }, mark && h('span', { class: 'mark', 'aria-hidden': 'true' }, mark), text)));
+}
+
+// ---- people ---------------------------------------------------------------------------------
+
+function renderPeople() {
+  const now = state.now;
+  const cards = state.people.map((person) => {
+    const edits = person.lights.filter((l) => l.kind === 'edit');
+    const intents = person.lights.filter((l) => l.kind === 'intent');
+    const head = h(
+      'button',
+      {
+        class: 'person-h',
+        'data-key': `person|${person.id}`,
+        'aria-pressed': String(personFilter === person.id),
+        title: 'Show only this person in the picture',
+        onclick: () => {
+          personFilter = personFilter === person.id ? null : person.id;
+          for (const button of document.querySelectorAll('.person-h')) {
+            const on = button.dataset.key === `person|${personFilter}`;
+            button.setAttribute('aria-pressed', String(on));
+            button.parentElement.classList.toggle('filter', on);
+          }
+          paint();
+        },
+      },
+      h('i', { class: `dot ${slot(person)}${person.online ? '' : ' off'}` }),
+      h('span', { class: 'name' }, person.user || 'someone', person.own ? ' (you)' : ''),
+      h('span', { class: 'state' }, person.online ? 'online' : `offline · seen ${ago(now - person.updatedAt)}`),
+    );
+    const el = h('div', { class: `person${personFilter === person.id ? ' filter' : ''}` }, head);
+    if (person.branch) el.append(h('div', { class: 'line mono muted' }, person.branch));
+    if (person.what) el.append(h('div', { class: 'line what' }, `“${person.what}”`));
+    if (person.plan) {
+      const done = person.plan.tasks.filter((t) => t.status === 'completed').length;
+      const progress = person.plan.tasks.length ? ` · ${done} of ${person.plan.tasks.length} tasks done` : '';
+      el.append(
+        keepOpen(
+          `plan|${person.id}`,
+          ['Plan: ', h('bdi', {}, person.plan.title || 'untitled'), progress],
+          person.plan.tasks.length > 0 &&
+            h('ul', { class: 'tasks' }, person.plan.tasks.map((t) =>
+              h('li', { class: t.status }, h('span', { class: 'box', 'aria-hidden': 'true' }, t.status === 'completed' ? '[x]' : t.status === 'in_progress' ? '[~]' : '[ ]'), h('span', { class: 'txt' }, t.text, t.status === 'in_progress' ? ' (in progress)' : '')))),
+          person.plan.text && h('pre', { class: 'plan-text', 'data-key': `text|${person.id}` }, person.plan.text),
+        ),
+      );
+    }
+    if (person.lights.length) {
+      const count = [edits.length && `${edits.length} changed`, intents.length && `${intents.length} planned`].filter(Boolean).join(' · ');
+      el.append(
+        keepOpen(
+          `lights|${person.id}`,
+          `Files: ${count}`,
+          h('table', { class: 'lights' }, h('tbody', {}, person.lights.map((light) => {
+            const active = light.kind === 'edit' && person.online && light.touchedAt > 0 && now - light.touchedAt < 15 * 60000;
+            const [what, when] = lightWords({ ...light, active }, now);
+            const inside = light.symbols?.length ? light.symbols.join(', ') : (light.areas ?? []).join(' | ');
+            return h('tr', {}, h('td', {}, h('div', { class: 'path' }, light.path), inside && h('div', { class: 'syms' }, inside)), h('td', {}, [what, when].filter(Boolean).join(' ')));
+          }))),
+        ),
+      );
+    } else el.append(h('div', { class: 'line muted' }, 'Nothing differs from main.'));
+    return el;
+  });
+  const alone = state.connected && cards.length === 1;
+  patch($('people'), [h('h2', {}, 'People'), ...cards, ...(alone ? [h('div', { class: 'muted' }, 'Nobody else is here now. Teammates appear when their agents work in this repository with co-op.')] : [])]);
+}
+
+// ---- the picture ----------------------------------------------------------------------------
+
+/** Files that use others to the left, what they use to the right; files with no link below. */
+function layout(cards, links, width) {
+  const out = new Map(cards.map((c) => [c.path, []]));
+  const inn = new Map(cards.map((c) => [c.path, []]));
+  for (const [a, b] of links) { out.get(a).push(b); inn.get(b).push(a); }
+  const linked = cards.filter((c) => out.get(c.path).length || inn.get(c.path).length).sort((a, b) => inn.get(a.path).length - inn.get(b.path).length || a.path.localeCompare(b.path));
+  const lone = cards.filter((c) => !out.get(c.path).length && !inn.get(c.path).length);
+
+  const mark = new Map(), back = new Set(), topo = [];
+  const visit = (p) => {
+    mark.set(p, 1);
+    for (const t of out.get(p)) {
+      if (!mark.has(t)) visit(t);
+      else if (mark.get(t) === 1) back.add(`${p}\n${t}`);
+    }
+    mark.set(p, 2);
+    topo.push(p);
+  };
+  for (const c of linked) if (!mark.has(c.path)) visit(c.path);
+  topo.reverse();
+  const layer = new Map(linked.map((c) => [c.path, 0]));
+  for (const p of topo) for (const t of out.get(p)) if (!back.has(`${p}\n${t}`)) layer.set(t, Math.max(layer.get(t), layer.get(p) + 1));
+
+  const cols = [];
+  for (const c of linked) (cols[layer.get(c.path)] ??= []).push(c);
+  for (let i = 0; i < cols.length; i++) cols[i] ??= [];
+  const pos = new Map();
+  for (const col of cols) { col.sort((a, b) => a.path.localeCompare(b.path)); col.forEach((c, i) => pos.set(c.path, i)); }
+  const centre = (c, around) => {
+    const at = around.get(c.path).map((p) => pos.get(p));
+    return at.length ? at.reduce((sum, v) => sum + v, 0) / at.length : pos.get(c.path);
+  };
+  for (let sweep = 0; sweep < 4; sweep++) {
+    const down = sweep % 2 === 0;
+    const order = [...cols.keys()];
+    if (!down) order.reverse();
+    for (const i of order) {
+      const keyed = cols[i].map((c) => [centre(c, down ? inn : out), c]).sort((a, b) => a[0] - b[0] || a[1].path.localeCompare(b[1].path));
+      cols[i] = keyed.map((k) => k[1]);
+      cols[i].forEach((c, j) => pos.set(c.path, j));
+    }
+  }
+
+  const at = new Map();
+  const heights = cols.map((col) => col.reduce((sum, c) => sum + c.h + GAP_Y, -GAP_Y));
+  const tallest = Math.max(0, ...heights);
+  cols.forEach((col, i) => {
+    let y = PAD + (tallest - heights[i]) / 2;
+    for (const c of col) { at.set(c.path, { x: PAD + i * (CARD_W + GAP_X), y }); y += c.h + GAP_Y; }
+  });
+
+  const pitch = CARD_W + (linked.length ? GAP_X : 24);
+  const n = Math.max(1, cols.length, Math.floor((width - 2 * PAD + (pitch - CARD_W)) / pitch));
+  const tops = new Array(n).fill(linked.length ? PAD + tallest + 34 : PAD);
+  for (const c of lone) {
+    let k = 0;
+    for (let j = 1; j < n; j++) if (tops[j] < tops[k]) k = j;
+    at.set(c.path, { x: PAD + k * pitch, y: tops[k] });
+    tops[k] += c.h + GAP_Y;
+  }
+  return at;
+}
+
+function renderDiagram() {
+  const stage = $('stage');
+  const svg = $('edges');
+  for (const old of stage.querySelectorAll('.card, .empty')) old.remove();
+  svg.replaceChildren();
+  rowEls = [];
+  hovered = null;
+  edgeEls = [];
+  const { nodes, edges, people, now } = state;
+
+  if (nodes.length === 0) {
+    stage.style.width = stage.style.height = '';
+    stage.append(h('div', { class: 'empty' }, h('div', {}, h('b', {}, 'Nothing is happening yet'), 'The files that you and your teammates change or plan to change appear here, with who is on each and which use one another.')));
+    renderLegend();
+    return;
+  }
+
+  const files = new Map();
+  nodes.forEach((node, i) => { if (!files.has(node.path)) files.set(node.path, []); files.get(node.path).push(i); });
+  const clash = new Set(state.overlaps.filter((o) => !o.uses).flatMap((o) => o.ids));
+  const cards = [];
+  for (const [path, members] of files) {
+    members.sort((a, b) => Number(Boolean(nodes[a].symbol)) - Number(Boolean(nodes[b].symbol)) || (nodes[a].lines?.[0] ?? 1e9) - (nodes[b].lines?.[0] ?? 1e9) || nodes[a].id.localeCompare(nodes[b].id));
+    const cut = path.lastIndexOf('/') + 1;
+    const el = h('div', { class: `card${members.some((i) => nodes[i].lights.length) ? ' lit' : ''}` },
+      h('div', { class: 'card-h', title: path }, h('bdi', {}, h('span', { class: 'dir' }, path.slice(0, cut)), h('span', { class: 'base' }, path.slice(cut)))));
+    for (const i of members) {
+      const node = nodes[i];
+      const said = [label(node), node.kind !== 'unknown' && node.kind !== 'top' ? node.kind : '', path];
+      const row = h('button', {
+        class: `row${node.context ? ' context' : ''}${clash.has(node.id) ? ' clash' : ''}`,
+        'data-key': `row|${node.id}`,
+        title: node.lines ? `${node.id} · lines ${node.lines[0]}–${node.lines[1]}` : node.id,
+        onclick: () => select(node.id),
+        onpointerenter: () => { hovered = i; paint(); },
+        onpointerleave: () => { if (hovered === i) { hovered = null; paint(); } },
+        onfocus: () => { hovered = i; paint(); },
+        onblur: () => { if (hovered === i) { hovered = null; paint(); } },
+      },
+        h('span', { class: 'first' },
+          h('span', { class: 'k', 'aria-hidden': 'true' }, KIND[node.kind] ?? '?'),
+          h('span', { class: 'nm' }, label(node)),
+          node.decisions > 0 && h('span', { class: 'tag' }, `◆ ${node.decisions} decided`)),
+      );
+      for (const light of node.lights) {
+        const person = people[light.person];
+        if (!person) continue;
+        row.append(whoLine('lt', person, light, now));
+        const [what, when] = lightWords(light, now);
+        said.push(`${nameOf(person)} ${what} ${when}`);
+      }
+      if (node.missing) { row.append(h('span', { class: 'missing' }, 'not in your copy')); said.push('not in your copy'); }
+      if (node.decisions) said.push(`${node.decisions} decided`);
+      row.setAttribute('aria-label', said.filter(Boolean).join(', '));
+      rowEls[i] = row;
+      el.append(row);
+    }
+    stage.append(el);
+    cards.push({ path, el, h: 0 });
+  }
+  for (const c of cards) c.h = c.el.offsetHeight;
+
+  const links = new Map();
+  for (const [a, b] of edges) if (nodes[a].path !== nodes[b].path) links.set(`${nodes[a].path}\n${nodes[b].path}`, [nodes[a].path, nodes[b].path]);
+  const at = layout(cards, [...links.values()], $('scroll').clientWidth);
+  let w = 0, hgt = 0;
+  for (const c of cards) {
+    const p = at.get(c.path);
+    c.el.style.left = `${p.x}px`;
+    c.el.style.top = `${p.y}px`;
+    w = Math.max(w, p.x + CARD_W + PAD);
+    hgt = Math.max(hgt, p.y + c.h + PAD);
+  }
+  stage.style.width = `${w}px`;
+  stage.style.height = `${hgt}px`;
+  svg.setAttribute('width', w);
+  svg.setAttribute('height', hgt);
+
+  const anchor = (i) => { const p = at.get(nodes[i].path); return { x: p.x, y: p.y + rowEls[i].offsetTop + ROW_ANCHOR }; };
+  for (const [a, b] of edges) {
+    if (nodes[a].path === nodes[b].path) continue;
+    const A = anchor(a), B = anchor(b);
+    let d, tip;
+    if (B.x > A.x) {
+      const x1 = A.x + CARD_W, x2 = B.x - 7, bend = Math.max(28, (x2 - x1) / 2);
+      d = `M${x1} ${A.y}C${x1 + bend} ${A.y} ${x2 - bend} ${B.y} ${x2} ${B.y}`;
+      tip = [x2, B.y, 1];
+    } else if (B.x === A.x) {
+      const x1 = A.x + CARD_W, x2 = x1 + 7;
+      d = `M${x1} ${A.y}C${x1 + 50} ${A.y} ${x2 + 50} ${B.y} ${x2} ${B.y}`;
+      tip = [x2, B.y, -1];
+    } else {
+      const x1 = A.x, x2 = B.x + CARD_W + 7, bend = Math.max(28, (x1 - x2) / 2);
+      d = `M${x1} ${A.y}C${x1 - bend} ${A.y} ${x2 + bend} ${B.y} ${x2} ${B.y}`;
+      tip = [x2, B.y, -1];
+    }
+    // Two people on the two ends of a "uses" link: the case the whole board exists for.
+    const risk = nodes[a].lights.some((la) => nodes[b].lights.some((lb) => la.person !== lb.person && (la.kind === 'edit' || lb.kind === 'edit')));
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', d);
+    const head = document.createElementNS(SVG, 'path');
+    const [tx, ty, dir] = tip;
+    head.setAttribute('d', `M${tx + 7 * dir} ${ty}L${tx} ${ty - 4}L${tx} ${ty + 4}Z`);
+    head.setAttribute('class', 'head');
+    head.style.stroke = 'none';
+    svg.append(path, head);
+    edgeEls.push({ a, b, path, head, risk });
+  }
+  renderLegend();
+  paint();
+}
+
+/** Selection, hover and the person filter only restyle what is already drawn. */
+function paint() {
+  if (!state) return;
+  const { nodes, people } = state;
+  const sel = selected === null ? -1 : nodes.findIndex((n) => n.id === selected);
+  const centre = hovered ?? (sel >= 0 ? sel : null);
+  const near = new Set();
+  if (centre !== null) {
+    near.add(centre);
+    for (const e of edgeEls) { if (e.a === centre) near.add(e.b); if (e.b === centre) near.add(e.a); }
+  }
+  const who = personFilter === null ? -1 : people.findIndex((p) => p.id === personFilter);
+  rowEls.forEach((row, i) => {
+    if (!row) return;
+    const dim = centre !== null ? !near.has(i) : who >= 0 ? !nodes[i].lights.some((l) => l.person === who) : false;
+    row.classList.toggle('dim', dim);
+    row.classList.toggle('sel', i === sel);
+    row.classList.toggle('hov', centre !== null && near.has(i) && i !== centre);
+  });
+  for (const e of edgeEls) {
+    const hi = centre !== null && (e.a === centre || e.b === centre);
+    const dim = centre !== null ? !hi : who >= 0;
+    for (const el of [e.path, e.head]) {
+      el.classList.toggle('hi', hi);
+      el.classList.toggle('risk', e.risk && !hi);
+      el.classList.toggle('dim', dim);
+    }
+  }
+}
+
+function renderLegend() {
+  const legend = [
+    h('span', {}, h('i', { class: 'dot active' }), 'changing now'),
+    h('span', {}, h('i', { class: 'dot' }), 'changed, not merged'),
+    h('span', {}, h('i', { class: 'dot intent' }), 'planned'),
+    h('span', {}, '◆ decision recorded'),
+    h('span', {}, '→ uses'),
+  ];
+  const more = [];
+  if (state.hidden > 0) more.push(`${state.hidden} more not shown`);
+  if (focus.length) more.push(h('button', {
+    'data-key': 'remove-added',
+    onclick: () => {
+      $('legend').focus({ preventScroll: true });
+      focus = [];
+      // A file now being edited stays in the picture, so the next poll may not redraw it.
+      renderLegend();
+      poll();
+    },
+  }, `Remove ${focus.length} added by hand`));
+  if (more.length) legend.push(h('span', { class: 'more' }, ...more));
+  $('legend').replaceChildren(...legend);
+}
+
+// ---- side panel -----------------------------------------------------------------------------
+
+function overlapItem({ uses, ids, lights }) {
+  const { now, people } = state;
+  const names = ids.map((id) => label({ symbol: cut(id)[1] }));
+  const paths = ids.map((id) => cut(id)[0]);
+  const target = uses ? ids[1] : ids[0];
+  return h('button', { class: `item${uses ? '' : ' clash'}`, 'data-key': `overlap|${uses}|${ids[0]}|${target}`, onclick: () => select(target) },
+    h('div', { class: 't' }, uses ? names.join(' uses ') : `${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}`),
+    h('div', { class: 'meta mono' }, uses ? paths.join(' → ') : paths[0]),
+    lights.map((light) => people[light.person] && whoLine('who', people[light.person], light, now)));
+}
+
+function nodeLink(id) {
+  return h('button', { class: 'link', 'data-key': `link|${id}`, onclick: () => select(id) }, id);
+}
+
+function renderSide() {
+  const { now, people } = state;
+  const sections = [];
+
+  if (selected !== null) {
+    const node = state.nodes.find((n) => n.id === selected);
+    const full = detail?.id === selected ? detail : null;
+    const box = h('section', {}, h('button', { class: 'close', title: 'Close', 'aria-label': 'Close the selection', onclick: () => { select(null); $('side').focus(); } }, '✕'), h('h2', {}, 'Selected'), h('div', { class: 'sel-id' }, selected));
+    const facts = [full?.kind ?? node?.kind, full?.lines ? `lines ${full.lines[0]}–${full.lines[1]}` : node?.lines ? `lines ${node.lines[0]}–${node.lines[1]}` : '', node?.missing ? 'not in your copy' : ''].filter((f) => f && f !== 'unknown');
+    if (facts.length) box.append(h('div', { class: 'meta' }, facts.join(' · ')));
+    if (node?.lights.length) {
+      box.append(h('div', { class: 'sub' }, 'Who'));
+      for (const light of node.lights) if (people[light.person]) box.append(whoLine('item who', people[light.person], light, now));
+    }
+    const decided = state.decisions.filter((d) => d.node === selected || (full && cut(d.node)[0] === selected));
+    if (decided.length) {
+      box.append(h('div', { class: 'sub' }, 'Decided'));
+      for (const d of decided) box.append(decisionItem(d, false));
+    }
+    if (full?.none) box.append(h('div', { class: 'meta' }, 'The code graph has nothing on this.'));
+    else if (full) {
+      for (const [title, ids] of [['Uses', full.uses], ['Used by', full.usedBy]]) {
+        if (!ids.length) continue;
+        const capped = ids.length >= GRAPH_LIST_LIMIT ? '+' : '';
+        box.append(h('div', { class: 'sub' }, `${title} (${ids.length}${capped})`), h('ul', { class: 'list' }, ids.map((id) => h('li', {}, nodeLink(id)))));
+      }
+      if (full.declares?.length) {
+        const capped = full.declares.length >= GRAPH_LIST_LIMIT ? ' (40+)' : '';
+        box.append(h('div', { class: 'sub' }, `Declares${capped}`), h('ul', { class: 'list' }, full.declares.map((d) => h('li', {}, nodeLink(`${full.path}#${d.name}`)))));
+      }
+      if (full.plans.length) box.append(h('div', { class: 'sub' }, 'Named in the plan of'), h('div', {}, full.plans.join(', ')));
+    } else if (state.graph.available) box.append(h('div', { class: 'meta' }, 'Reading what it uses…'));
+    sections.push(box);
+  }
+
+  sections.push(h('section', {}, h('h2', {}, 'Overlaps'),
+    state.overlaps.length === 0
+      ? h('div', { class: 'muted' }, 'No two people are on the same code, or on code that uses each other’s.')
+      : state.overlaps.map(overlapItem),
+    state.moreOverlaps > 0 && h('div', { class: 'muted' }, `${state.moreOverlaps} more not shown`)));
+
+  const byNode = new Map();
+  for (const d of state.decisions) { if (!byNode.has(d.node)) byNode.set(d.node, []); byNode.get(d.node).push(d); }
+  sections.push(h('section', {}, h('h2', {}, `Decisions${state.decisions.length ? ` (${state.decisions.length})` : ''}`),
+    state.decisions.length === 0
+      ? h('div', { class: 'muted' }, 'None recorded. An agent or a person records one with ', h('code', {}, 'coop decide'), '.')
+      : [...byNode].map(([id, list]) => h('div', {}, h('div', { style: 'margin: 8px 0 4px' }, nodeLink(id)), list.map((d) => decisionItem(d, true))))));
+
+  const notes = [...state.notes].reverse();
+  sections.push(h('section', {}, h('h2', {}, 'Notes received'),
+    notes.length === 0
+      ? h('div', { class: 'muted' }, 'None.')
+      : notes.map((n) => h('div', { class: 'item' },
+          h('div', { class: 'meta' }, h('bdi', {}, n.from), ' → ', h('bdi', {}, n.to), ` · ${ago(now - n.at)}${n.shown ? '' : ' · not yet seen by an agent here'}`),
+          h('div', { class: 'quote' }, n.text),
+          n.about && h('div', { class: 'meta mono' }, `about ${n.about}`)))));
+
+  patch($('side'), sections);
+}
+
+function decisionItem(d, plain) {
+  const flags = [d.gone && 'the declaration no longer exists here', d.noFile && 'the file is not in this checkout', d.changes && `${d.changes} commit${d.changes === 1 ? '' : 's'} to the file since`].filter(Boolean);
+  return h('div', { class: 'item' },
+    h('div', { class: 'quote', style: 'margin-top: 0' }, d.text),
+    h('div', { class: 'meta' }, `${d.author} · ${ago(state.now - d.at)}${flags.length ? ` · ${flags.join(' · ')}` : ''}${plain ? '' : ''}`));
+}
+
+// ---- selection and search -------------------------------------------------------------------
+
+async function select(id) {
+  selected = id;
+  detail = null;
+  pendingSelect = null;
+  const at = state.nodes.findIndex((n) => n.id === id);
+  if (id !== null && at < 0) {
+    // Not in the picture: ask for it, with what is around it.
+    focus = [...focus.filter((f) => f !== id), id].slice(-6);
+    pendingSelect = id;
+    poll();
+  }
+  renderSide();
+  paint();
+  if (id === null) return;
+  // A click in the list or low in the picture: both places show what it chose.
+  $('side').scrollTop = 0;
+  rowEls[at]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (!state.graph.available) return;
+  try {
+    const report = await api(`/graph?q=${encodeURIComponent(id)}`);
+    // A path the graph does not know can find another file that ends the same way.
+    if (selected === id) detail = report.node?.id === id ? report.node : { id, none: true };
+  } catch { if (selected === id) detail = { id, none: true }; }
+  if (selected === id) renderSide();
+}
+
+let searchTimer = 0;
+function announceSearch(text) {
+  const status = $('search-status');
+  if (status.textContent !== text) status.replaceChildren(text);
+}
+function hideResults() { $('results').hidden = true; announceSearch(''); }
+/** The keyboard stays in the box: the result it was on goes away. */
+function closeSearch() { hideResults(); $('search').value = ''; $('search').focus(); }
+async function search(q) {
+  const box = $('results');
+  if (!q.trim()) return hideResults();
+  let report;
+  try { report = await api(`/graph?q=${encodeURIComponent(q.trim())}`); } catch { return hideResults(); }
+  if ($('search').value.trim() !== q.trim()) return;
+  box.hidden = false;
+  if (!report.available) box.replaceChildren(h('div', { class: 'none' }, report.loading ? 'The code graph is still being read.' : 'The code graph is off for this checkout.'));
+  else if (report.matches.length === 0) box.replaceChildren(h('div', { class: 'none' }, 'No name or path with that text in the code graph, which reads TypeScript, JavaScript, Python, Go, Java, C# and Rust files. Type a part of a path or of a name, or a whole path#Name.'));
+  else box.replaceChildren(...report.matches.map((id) => h('button', { onclick: () => { closeSearch(); select(id); } }, id)));
+  const count = report.available ? report.matches.length : 0;
+  announceSearch(count ? `${count} result${count === 1 ? '' : 's'} for ${q.trim()}.` : box.textContent);
+}
+$('search').addEventListener('input', (event) => {
+  clearTimeout(searchTimer);
+  const q = event.target.value;
+  searchTimer = setTimeout(() => search(q), 220);
+});
+$('search').addEventListener('keydown', async (event) => {
+  if (event.key === 'Enter') {
+    // The list may still be the one of the previous search.
+    clearTimeout(searchTimer);
+    const q = event.target.value;
+    await search(q);
+    if ($('search').value === q && !$('results').hidden) $('results').querySelector('button')?.click();
+  }
+});
+$('search').parentElement.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') return closeSearch();
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  if ($('results').hidden || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const buttons = [...$('results').querySelectorAll('button')];
+  if (!buttons.length) return;
+  const index = buttons.indexOf(event.target);
+  if (index === -1 && event.key === 'ArrowUp') return;
+  event.preventDefault();
+  const next = event.key === 'ArrowDown' ? buttons[index + 1] : buttons[index - 1] ?? $('search');
+  if (!next) return;
+  next.focus({ preventScroll: true });
+  if (next !== $('search')) {
+    const box = $('results');
+    if (next.offsetTop < box.scrollTop) box.scrollTop = next.offsetTop;
+    else if (next.offsetTop + next.offsetHeight > box.scrollTop + box.clientHeight) {
+      box.scrollTop = next.offsetTop + next.offsetHeight - box.clientHeight;
+    }
+  }
+});
+for (const left of ['click', 'focusin']) document.addEventListener(left, (event) => { if (!event.target.closest('.search')) hideResults(); });
+
+// ---- the loop -------------------------------------------------------------------------------
+
+function render() {
+  renderHeader();
+  renderPeople();
+  keepPlace(renderDiagram);
+  renderSide();
+}
+
+function banner(text) {
+  const el = $('banner');
+  el.classList.toggle('on', Boolean(text));
+  // Patched, not written again: a screen reader reads an alert out each time it is written.
+  patch(el, text ? [h('div', {}, h('span', { class: 'mark', 'aria-hidden': 'true' }, '✕'), text)] : []);
+}
+
+let timer = 0;
+let lastRender = 0;
+let lastState = 0;
+async function poll() {
+  clearTimeout(timer);
+  try {
+    if (!key) throw new Error('403');
+    const next = await api(`/view/state${focus.length ? `?focus=${encodeURIComponent(focus.join(','))}` : ''}`);
+    banner('');
+    const nextShape = JSON.stringify(next, (k, v) => (k === 'now' || k === 'updatedAt' ? 0 : v));
+    const changed = nextShape !== shape;
+    state = next;
+    lastState = Date.now();
+    shape = nextShape;
+    // Times are shown as "N min ago": redraw now and then even when nothing changed.
+    if (changed || Date.now() - lastRender > 30000) { lastRender = Date.now(); render(); }
+    if (pendingSelect && state.nodes.some((n) => n.id === pendingSelect)) {
+      const row = rowEls[state.nodes.findIndex((n) => n.id === pendingSelect)];
+      pendingSelect = null;
+      row?.scrollIntoView({ block: 'center', inline: 'center' });
+    }
+  } catch (error) {
+    const why = error.message === '403'
+      ? 'This page lost its key: the daemon restarted, or the page was opened without one.'
+      : 'The coop daemon of this checkout is not answering. It stops when no agent works here for 30 minutes.';
+    const from = state ? ` What you see is from ${new Date(lastState).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.` : '';
+    banner(`${why}${from} Ask your agent for “coop view” again.`);
+  }
+  timer = setTimeout(poll, document.hidden ? 20000 : 2000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+let resizeTimer = 0;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => state && keepPlace(renderDiagram), 150); });
+poll();
+</script>
+</body>
+</html>

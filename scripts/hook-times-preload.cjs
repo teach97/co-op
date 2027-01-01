@@ -18,16 +18,32 @@ if (dir && role !== 'other') {
   const file = path.join(dir, `${role}-${who}-${process.pid}-${Math.round(performance.timeOrigin)}.jsonl`);
   let lines = [];
   const log = (what, more = {}) => lines.push(JSON.stringify({ at: now(), pid: process.pid, role, who, call: role === 'hook' ? process.env.HOOKTIMES_CALL : undefined, what, ...more }));
+  const append = fs.appendFileSync;
   const flush = () => {
     if (!lines.length) return;
     const text = lines.join('\n') + '\n';
     lines = [];
-    try { fs.appendFileSync(file, text); } catch {}
+    try { append(file, text); } catch {}
   };
   process.on('exit', () => { log('exit'); flush(); });
   log('boot', { origin: performance.timeOrigin });
   // As a virus scanner would at the start of a program.
   block(Number(process.env.HOOKTIMES_BOOT_MS));
+
+  // Which file calls held the process, and for how long.
+  for (const name of Object.keys(fs).filter((key) => key.endsWith('Sync') && typeof fs[key] === 'function')) {
+    const call = fs[name];
+    const timed = function (...args) {
+      const from = now();
+      if (process.env.HOOKTIMES_HOLD && role === 'daemon' && String(args[0]).endsWith(process.env.HOOKTIMES_HOLD) && name === 'writeFileSync') block(3000);
+      try {
+        return call.apply(this, args);
+      } finally {
+        if (now() - from > 50) log('held', { name: `${name} ${String(args[0]).slice(-70)}`, from, ms: now() - from });
+      }
+    };
+    fs[name] = Object.assign(timed, call);
+  }
 
   const slow = process.platform !== 'win32' && Number(process.env.HOOKTIMES_GIT_MS);
   const sync = Number(process.env.HOOKTIMES_SPAWN_MS);
@@ -79,13 +95,45 @@ if (dir && role !== 'other') {
   };
   syncBuiltinESMExports();
 
+  // Only what a signal ends, without a word, writes before its end: a daemon is not to be held by this file.
+  if (role === 'relay') setInterval(flush, 100).unref();
   if (role !== 'hook') {
-    setInterval(flush, 100).unref();
+    /** Ticks also while this thread is held: else the whole process was, or the machine. */
+    let beats = null;
+    let session = null;
+    if (role === 'daemon') {
+      beats = new Int32Array(new SharedArrayBuffer(4));
+      const { Worker } = require('node:worker_threads');
+      new Worker('const b = require("node:worker_threads").workerData; setInterval(() => Atomics.add(b, 0, 1), 10);', { eval: true, workerData: beats, execArgv: [], env: {} }).unref();
+      session = new (require('node:inspector').Session)();
+      session.connect();
+      session.post('Profiler.enable');
+      session.post('Profiler.setSamplingInterval', { interval: 5000 });
+      session.post('Profiler.start');
+    }
     let last = now();
+    let beat = 0;
     setInterval(() => {
       const at = now();
-      if (at - last > 70) log('stall', { from: last, ms: at - last });
-      last = at;
+      const gone = at - last;
+      if (gone > 70) log('stall', { from: last, ms: gone, beats: beats && Atomics.load(beats, 0) - beat });
+      if (gone > 1000 && session) {
+        session.post('Profiler.stop', (error, result) => {
+          if (error) return log('stack', { text: String(error) });
+          const { nodes, samples, timeDeltas } = result.profile;
+          const own = new Map();
+          samples.forEach((id, i) => own.set(id, (own.get(id) ?? 0) + timeDeltas[i] / 1000));
+          const above = new Map(nodes.flatMap((node) => (node.children ?? []).map((child) => [child, node])));
+          for (const node of nodes.filter((node) => !/^\((idle|root)\)$/.test(node.callFrame.functionName)).sort((a, b) => (own.get(b.id) ?? 0) - (own.get(a.id) ?? 0)).slice(0, 3).filter((node) => own.get(node.id) > 200)) {
+            const stack = [];
+            for (let one = node; one && stack.length < 14; one = above.get(one.id)) stack.push(`${one.callFrame.functionName || '(anonymous)'} ${one.callFrame.url.split('/').pop()}:${one.callFrame.lineNumber + 1}`);
+            log('stack', { text: `${Math.round(own.get(node.id) ?? 0)} ms in ${stack.join(' < ')}` });
+          }
+        });
+        session.post('Profiler.start');
+      }
+      last = now();
+      beat = beats && Atomics.load(beats, 0);
     }, 10).unref();
   }
   if (role === 'daemon') {
